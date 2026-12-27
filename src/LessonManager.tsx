@@ -4,6 +4,8 @@ import { Alert } from './lib/alerts';
 import type { User } from '@supabase/supabase-js';
 import { Contact, ContactField } from 'expo-contacts';
 import Field from './components/Field';
+import SearchSelect from './components/SearchSelect';
+import ContactImport from './components/ContactImport';
 import Wheel from './components/Wheel';
 import { configured, supabase } from './lib/supabase';
 import { palette } from './lib/colors';
@@ -117,8 +119,8 @@ export default function LessonManager() {
   setEditingClient(null);setEditingStudent(null);setEditingLesson(null);
   setEditor(e);setError('');
   if(e==='client'){setClientName('');setClientPhone('');setClientTelegram('');setClientNotes('');}
-  if(e==='lesson'){setLessonDate(selectedDate);setLessonClient(clients[0]?.id||'');setLessonStudent('');}
-  if(e==='student')setStudentClient(clients[0]?.id||'');
+  if(e==='lesson'){setLessonDate(selectedDate);setLessonClient('');setLessonStudent('');}
+  if(e==='student')setStudentClient('');
   if(e==='payment'){setPaidDate(localDate(new Date()));setSelectedLesson(lessons[0]?.id||'');setPaidAmount('');}
  };
  const editClient=(p:Client)=>{setDetailClient(null);setClientNotes(p.notes||'');setEditingClient(p.id);setClientName(p.name);setClientPhone(p.phone||'');setClientTelegram(p.telegram_username||'');setEditor('client');};
@@ -155,7 +157,8 @@ export default function LessonManager() {
   setEditingStudent(null);setStudentName('');
  });
  const saveLesson=()=>call(async()=>{
-  if(!lessonClient)throw Error('Create a client first');
+  if(!lessonClient||!clients.some(c=>c.id===lessonClient))throw Error('Select a client first');
+  if(lessonStudent&&!students.some(s=>s.id===lessonStudent&&s.client_id===lessonClient))throw Error('Select a student belonging to the chosen client');
   if(!isValidDate(lessonDate))throw Error('Date must be YYYY-MM-DD');
   const cents=moneyToCents(lessonPrice);if(cents===null)throw Error('Enter a valid price');
   const start=new Date(`${lessonDate}T${lessonHour}:${lessonMinute}:00`);
@@ -409,7 +412,7 @@ export default function LessonManager() {
       <Pressable onPress={()=>setEditor(null)}><Text style={{color:c.primary}}>Cancel</Text></Pressable>
      </View>
      {editor==='client'&&<>
-      {Platform.OS !== 'web' && button('Choose from iPhone contacts',()=>void chooseContact())}
+      {Platform.OS !== 'web' ? button('Choose from iPhone contacts',()=>void chooseContact()) : <ContactImport colors={c} onContact={({name,phone})=>{if(name)setClientName(name);if(phone)setClientPhone(phone);}}/>}
       <View style={{height:12}}/>
       <Field label="Client / client name" value={clientName} onChangeText={setClientName} colors={c}/>
       <Field label="Phone (+country code)" value={clientPhone} onChangeText={setClientPhone} keyboardType="phone-pad" colors={c}/>
@@ -419,17 +422,14 @@ export default function LessonManager() {
      </>}
      {editor==='student'&&<>
       <Field label="Student / child name" value={studentName} onChangeText={setStudentName} colors={c}/>
-      <Text style={{color:c.muted,marginBottom:8}}>Client</Text>
-      <View style={{flexDirection:'row',flexWrap:'wrap'}}>{clients.map(p=>chip(p.name,()=>setStudentClient(p.id),studentClient===p.id))}</View>
+      <SearchSelect label="Client" value={studentClient} options={clients.map(p=>({id:p.id,label:p.name,detail:p.phone||undefined}))} onChange={setStudentClient} placeholder="Select a client" emptyMessage="Create a client first." colors={c}/>
       {clients.length===0&&muted('Create a client first.')}
       {button(saving?'Saving…':'Save student',saveStudent,true)}
       {editingStudent&&button('Delete student',()=>deleteRow('students',editingStudent,'student',lessons.some(l=>l.student_id===editingStudent)?'Delete the student’s related lessons first.':undefined))}
      </>}
      {editor==='lesson'&&<>
-      <Text style={{color:c.muted,marginBottom:6}}>Client</Text>
-      <View style={{flexDirection:'row',flexWrap:'wrap'}}>{clients.map(cl=>chip(cl.name,()=>{setLessonClient(cl.id);setLessonStudent('');},lessonClient===cl.id))}</View>
-      <Text style={{color:c.muted,marginBottom:6}}>Student (optional)</Text>
-      <View style={{flexDirection:'row',flexWrap:'wrap'}}>{chip('No student',()=>setLessonStudent(''),!lessonStudent)}{students.filter(s=>s.client_id===lessonClient).map(s=>chip(s.name,()=>setLessonStudent(s.id),lessonStudent===s.id))}</View>
+      <SearchSelect label="Client" value={lessonClient} options={clients.map(cl=>({id:cl.id,label:cl.name,detail:cl.phone||undefined}))} onChange={id=>{setLessonClient(id);setLessonStudent('');}} placeholder="Select a client" emptyMessage="Create a client first." colors={c}/>
+      <SearchSelect key={lessonClient||'no-client'} label="Student (optional)" value={lessonStudent} options={[{id:'',label:'No student'},...students.filter(s=>s.client_id===lessonClient).map(s=>({id:s.id,label:s.name}))]} onChange={setLessonStudent} placeholder={lessonClient?'No student':'Select a client first'} emptyMessage="No students for this client." disabled={!lessonClient} colors={c}/>
       {clients.length===0&&muted('Create a client first. Students are optional.')}
       <Field label="Date (YYYY-MM-DD)" value={lessonDate} onChangeText={setLessonDate} colors={c}/>
       <View style={{flexDirection:'row',gap:8,marginBottom:12}}>
