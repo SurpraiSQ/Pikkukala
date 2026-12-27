@@ -7,6 +7,7 @@ import Field from './components/Field';
 import SearchSelect from './components/SearchSelect';
 import ContactImport from './components/ContactImport';
 import Wheel from './components/Wheel';
+import PushSettings, { removeDevicePush } from './components/PushSettings';
 import { configured, supabase } from './lib/supabase';
 import { palette } from './lib/colors';
 import { euros, isValidDate, localDate, moneyToCents, timeString } from './lib/date';
@@ -52,6 +53,9 @@ export default function LessonManager() {
  const [lessonHour,setLessonHour] = useState('14');const [lessonMinute,setLessonMinute] = useState('00');
  const [lessonDuration,setLessonDuration] = useState('45');const [lessonPrice,setLessonPrice] = useState('35');
  const [lessonLocation,setLessonLocation] = useState('');const [lessonNotes,setLessonNotes] = useState('');
+ const [lessonReminders,setLessonReminders] = useState<number[]>([]);
+ const [reminderValue,setReminderValue] = useState('');
+ const [reminderUnit,setReminderUnit] = useState<'minutes'|'hours'|'days'>('minutes');
  const [selectedLesson,setSelectedLesson] = useState('');
  const [editingClient,setEditingClient] = useState<string|null>(null);
  const [editingStudent,setEditingStudent] = useState<string|null>(null);
@@ -106,7 +110,7 @@ export default function LessonManager() {
  const validRange=isValidDate(reportRange.from)&&isValidDate(reportRange.to)&&reportRange.from<=reportRange.to;
  const report=useMemo(()=>validRange?paymentSummary(payments,lessons,reportRange):null,[payments,lessons,validRange,reportRange.from,reportRange.to]);
  const filteredPayments=report?.received.filter(p=>paymentFilter==='all'||p.method===paymentFilter)??[];
- const signOut=async()=>{const result=await supabase?.auth.signOut({scope:'local'});if(result?.error)Alert.alert('Sign out failed',result.error.message);};
+ const signOut=async()=>{try{await removeDevicePush();}catch(e){Alert.alert('Sign out failed','Could not disable notifications on this device. Try again.');return;}const result=await supabase?.auth.signOut({scope:'local'});if(result?.error)Alert.alert('Sign out failed',result.error.message);};
  const paidFor=(id:string)=>payments.filter(p=>p.lesson_id===id).reduce((sum,p)=>sum+p.amount_cents,0);
  const studentById=(id:string)=>students.find(s=>s.id===id);
  const clientById=(id:string)=>clients.find(p=>p.id===id);
@@ -119,7 +123,7 @@ export default function LessonManager() {
   setEditingClient(null);setEditingStudent(null);setEditingLesson(null);
   setEditor(e);setError('');
   if(e==='client'){setClientName('');setClientPhone('');setClientTelegram('');setClientNotes('');}
-  if(e==='lesson'){setLessonDate(selectedDate);setLessonClient('');setLessonStudent('');}
+  if(e==='lesson'){setLessonDate(selectedDate);setLessonClient('');setLessonStudent('');setLessonReminders([]);setReminderValue('');}
   if(e==='student')setStudentClient('');
   if(e==='payment'){setPaidDate(localDate(new Date()));setSelectedLesson(lessons[0]?.id||'');setPaidAmount('');}
  };
@@ -130,7 +134,7 @@ export default function LessonManager() {
   setEditingLesson(l.id);setLessonClient(l.client_id);setLessonStudent(l.student_id||'');setLessonDate(localDate(d));
   setLessonHour(String(d.getHours()).padStart(2,'0'));setLessonMinute(String(Math.floor(d.getMinutes()/15)*15).padStart(2,'0'));
   setLessonDuration(String(l.duration_minutes));setLessonPrice(String(l.price_cents/100));
-  setLessonLocation(l.location||'');setLessonNotes(l.notes||'');setEditor('lesson');
+  setLessonLocation(l.location||'');setLessonNotes(l.notes||'');setLessonReminders(l.reminder_offsets||[]);setReminderValue('');setEditor('lesson');
  };
  const chooseContact = async () => {
   try {
@@ -163,7 +167,7 @@ export default function LessonManager() {
   const cents=moneyToCents(lessonPrice);if(cents===null)throw Error('Enter a valid price');
   const start=new Date(`${lessonDate}T${lessonHour}:${lessonMinute}:00`);
   if(Number.isNaN(start.getTime()))throw Error('Invalid time');
-  const row={client_id:lessonClient,student_id:lessonStudent||null,starts_at:start.toISOString(),duration_minutes:Number(lessonDuration),price_cents:cents,location:lessonLocation.trim()||null,notes:lessonNotes.trim()||null};
+  const row={client_id:lessonClient,student_id:lessonStudent||null,starts_at:start.toISOString(),duration_minutes:Number(lessonDuration),price_cents:cents,location:lessonLocation.trim()||null,notes:lessonNotes.trim()||null,reminder_offsets:lessonReminders};
   if(editingLesson){if(!supabase)throw Error('Not connected');const {error:e}=await supabase.from('lessons').update(row).eq('id',editingLesson);if(e)throw e;}
   else await insert('lessons',{...row,status:'scheduled'});
   setEditingLesson(null);
@@ -304,6 +308,7 @@ export default function LessonManager() {
      {biometric.enabled&&muted('The calendar locks when you leave the app.')}
      {Boolean(biometric.error)&&muted(biometric.error)}
     </>)}
+    {card(<PushSettings ownerId={user.id} colors={c}/>)}
     {card(<>{text('Account',true)}{muted(user.email??'')}{button('Sign out',()=>void signOut())}</>)}
    </>}
    {tab==='clients'&&<>
@@ -440,6 +445,12 @@ export default function LessonManager() {
       <Field label="Price (€)" value={lessonPrice} onChangeText={setLessonPrice} keyboardType="decimal-pad" colors={c}/>
       <Field label="Location (optional)" value={lessonLocation} onChangeText={setLessonLocation} colors={c}/>
       <Field label="Notes (optional)" value={lessonNotes} onChangeText={setLessonNotes} multiline colors={c}/>
+      <Text style={{color:c.text,fontWeight:'700',marginTop:12}}>Extra reminders</Text>
+      {muted('These are in addition to the default reminders in Settings. Maximum 20, up to 7 days before the lesson.')}
+      {lessonReminders.map(n=><View key={n} style={{flexDirection:'row',justifyContent:'space-between',alignItems:'center',marginTop:8}}>{text(`Before lesson: ${n} min`)}<Pressable accessibilityRole="button" onPress={()=>setLessonReminders(a=>a.filter(x=>x!==n))}><Text style={{color:'#C96E6E',padding:8}}>Remove</Text></Pressable></View>)}
+      <Field label="Reminder time before lesson" value={reminderValue} onChangeText={setReminderValue} keyboardType="number-pad" colors={c}/>
+      <View style={{flexDirection:'row',flexWrap:'wrap'}}>{(['minutes','hours','days'] as const).map(unit=>chip(unit,()=>setReminderUnit(unit),reminderUnit===unit))}</View>
+      {button('+ Add reminder',()=>{const count=Number(reminderValue);const amount=count*(reminderUnit==='days'?1440:reminderUnit==='hours'?60:1);if(!Number.isInteger(count)||count<1||amount>10080){Alert.alert('Invalid reminder','Enter a whole number between 1 minute and 7 days.');return;}if(lessonReminders.includes(amount)){Alert.alert('Already added','This reminder already exists.');return;}if(lessonReminders.length>=20){Alert.alert('Limit reached','A lesson can have up to 20 extra reminders.');return;}setLessonReminders(a=>[...a,amount].sort((a,b)=>a-b));setReminderValue('');})}
       {button(saving?'Saving…':'Save lesson',saveLesson,true)}
      </>}
      {editor==='payment'&&<>

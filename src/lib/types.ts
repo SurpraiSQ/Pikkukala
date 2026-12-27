@@ -21,6 +21,7 @@ export type Lesson = {
   client_id: string;
   student_id: string | null;
   starts_at: string;
+  reminder_offsets: number[];
   duration_minutes: number;
   price_cents: number;
   status: 'scheduled' | 'completed' | 'cancelled' | 'no_show';
