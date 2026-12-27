@@ -1,0 +1,49 @@
+{
+  "expo": {
+    "name": "Pikkukala",
+    "slug": "pikkukala",
+    "scheme": "universalcalendar",
+    "version": "0.1.0",
+    "orientation": "portrait",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.universalcalendar.lessonmanager",
+      "infoPlist": {
+        "NSContactsUsageDescription": "Choose a parent's contact to message about a lesson."
+      }
+    },
+    "plugins": [
+      "expo-router",
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Select a parent contact to add to your private lesson records."
+        }
+      ],
+      [
+        "expo-secure-store",
+        {
+          "faceIDPermission": "Allow Universal Calendar to unlock securely with Face ID."
+        }
+      ],
+      [
+        "expo-local-authentication",
+        {
+          "faceIDPermission": "Allow Universal Calendar to unlock with Face ID."
+        }
+      ]
+    ],
+    "experiments": {
+      "typedRoutes": true
+    },
+    "web": {
+      "output": "single",
+      "name": "Pikkukala",
+      "shortName": "Pikkukala",
+      "display": "standalone",
+      "backgroundColor": "#f7f8fb",
+      "themeColor": "#8270c8"
+    }
+  }
+}
