@@ -201,7 +201,10 @@ export default function LessonManager() {
 
  const lessonCards=(rows:Lesson[])=>rows.length===0?card(muted('No lessons scheduled for this date.')):rows.map(l=><View key={l.id}>{card(<>
       <View style={{flexDirection:'row',justifyContent:'space-between'}}>{text(`${timeString(l.starts_at)}  ·  ${l.duration_minutes} min`,true)}{text(euros(l.price_cents),true)}</View>
-      {muted(person(l))}{muted(`Status: ${l.status} · Paid: ${euros(paidFor(l.id))}`)}
+      {clientById(l.client_id)?<Pressable accessibilityRole="button" accessibilityLabel={`Open client details: ${clientById(l.client_id)?.name}`} onPress={()=>setDetailClient(l.client_id)} style={{alignSelf:'flex-start',paddingVertical:6}}>
+       <Text style={{color:c.primary,fontSize:14,fontWeight:'600',textDecorationLine:'underline'}}>{person(l)}  ›</Text>
+      </Pressable>:muted(person(l))}
+      {muted(`Status: ${l.status} · Paid: ${euros(paidFor(l.id))}`)}
       <View style={{flexDirection:'row',flexWrap:'wrap',gap:12,marginTop:10}}>
        <Pressable onPress={()=>editLesson(l)}><Text style={{color:c.primary}}>Edit</Text></Pressable>
        <Pressable onPress={()=>{setPaidDate(localDate(new Date()));setSelectedLesson(l.id);setPaidAmount(String(Math.max(0,l.price_cents-paidFor(l.id))/100));setEditor('payment');}}><Text style={{color:c.primary}}>Payment</Text></Pressable>
